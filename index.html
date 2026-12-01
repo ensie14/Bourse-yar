@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101827">
+  <title>بورس‌یار | دستیار معاملاتی</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="top">
+    <div>
+      <div class="brand">بورس‌یار <span>نسخه آزمایشی ۰.۱</span></div>
+      <p>دستیار اسکن و تحلیل بازار بورس ایران</p>
+    </div>
+    <button id="refresh">به‌روزرسانی داده</button>
+  </header>
+
+  <main>
+    <section class="notice">
+      <strong>حالت آزمایشی</strong>
+      <p>این نسخه فقط اتصال و نمایش داده بازار را آزمایش می‌کند. هنوز سیگنال خرید یا فروش صادر نمی‌کند.</p>
+    </section>
+
+    <section class="stats">
+      <article><small>تعداد نمادهای دریافت‌شده</small><b id="count">—</b></article>
+      <article><small>آخرین دریافت</small><b id="updated">—</b></article>
+      <article><small>وضعیت منبع داده</small><b id="status">در انتظار</b></article>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head">
+        <div><h2>نمای بازار</h2><p>اطلاعات دریافتی از تابلوی بازار</p></div>
+        <input id="search" type="search" placeholder="جست‌وجوی نماد…">
+      </div>
+      <div id="message" class="message">برای دریافت آخرین داده، روی «به‌روزرسانی داده» بزن.</div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>نماد</th><th>آخرین قیمت</th><th>قیمت پایانی</th><th>درصد تغییر</th><th>حجم</th><th>ارزش معاملات (ریال)</th></tr></thead>
+          <tbody id="rows"><tr><td colspan="6" class="empty">هنوز داده‌ای دریافت نشده است.</td></tr></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="panel next">
+      <h2>مرحله بعدی</h2>
+      <div class="steps">
+        <div><i>۱</i><span>تکمیل دریافت تاریخچه روزانه قیمت و حجم</span></div>
+        <div><i>۲</i><span>ساخت فیلترهای روند، حجم غیرعادی و قدرت خریدار</span></div>
+        <div><i>۳</i><span>محاسبه ورود، حد ضرر و اهداف و آزمون با داده گذشته</span></div>
+      </div>
+    </section>
+    <footer>بورس‌یار ابزار کمکی تحلیل است؛ تصمیم نهایی و مسئولیت معامله با سرمایه‌گذار است.</footer>
+  </main>
+  <script src="/app.js"></script>
+</body>
+</html>
