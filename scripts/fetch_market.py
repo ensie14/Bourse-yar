@@ -17,7 +17,8 @@ response.raise_for_status()
 data = response.json()
 
 source_rows = data.get("marketwatch")
-
+print("API KEYS:", list(data.keys()))
+print("SAMPLE:", json.dumps(source_rows[0] if source_rows else data, ensure_ascii=False)[:3000])
 if not isinstance(source_rows, list) or not source_rows:
     raise Exception("داده بازار دریافت نشد یا ساختار پاسخ تغییر کرده است")
 
