@@ -1,109 +1,66 @@
-const MARKET_WATCH_URL =
-  "https://cdn.tsetmc.com/api/ClosingPrice/GetMarketWatch?market=0&paperTypes[0]=1&paperTypes[1]=2&paperTypes[2]=3&paperTypes[3]=4&paperTypes[4]=5&paperTypes[5]=6&paperTypes[6]=7&paperTypes[7]=8&paperTypes[8]=9&withBestLimits=false&hEven=0&RefID=0";
-
-function json(data, status = 200) {
-  return new Response(JSON.stringify(data), {
-    status,
-    headers: {
-      "content-type": "application/json; charset=utf-8",
-      "cache-control": "no-store",
-      "access-control-allow-origin": "*"
-    }
-  });
-}
-
-function firstDefined(obj, keys) {
-  for (const key of keys) {
-    if (obj && obj[key] !== undefined && obj[key] !== null) return obj[key];
-  }
-  return null;
-}
-
-function normalizeRow(row) {
-  const last = Number(firstDefined(row, ["pl", "pDrCotVal", "lastPrice"]));
-  const close = Number(firstDefined(row, ["pc", "pClosing", "closingPrice"]));
-  const yesterday = Number(firstDefined(row, ["py", "priceYesterday"]));
-  const volume = Number(firstDefined(row, ["qTotTran5J", "volume"]));
-  const value = Number(firstDefined(row, ["qTotCap", "value"]));
-  const baseVolume = Number(firstDefined(row, ["baseVol", "baseVolume"]));
-  const symbol = firstDefined(row, ["lVal18AFC", "symbol", "insName"]) || "نامشخص";
-  const name = firstDefined(row, ["lVal30", "name"]) || symbol;
-  const pct = yesterday > 0 && Number.isFinite(close)
-    ? ((close - yesterday) / yesterday) * 100
-    : null;
-
-  return {
-    symbol: String(symbol),
-    name: String(name),
-    last: Number.isFinite(last) ? last : null,
-    close: Number.isFinite(close) ? close : null,
-    yesterday: Number.isFinite(yesterday) ? yesterday : null,
-    changePct: pct,
-    volume: Number.isFinite(volume) ? volume : null,
-    value: Number.isFinite(value) ? value : null,
-    baseVolume: Number.isFinite(baseVolume) ? baseVolume : null
-  };
-}
-
-async function getMarketWatch() {
-  const response = await fetch(MARKET_WATCH_URL, {
-    headers: {
-      "user-agent": "Mozilla/5.0 BourseYar/0.1",
-      "accept": "application/json, text/plain, */*",
-      "referer": "https://www.tsetmc.com/"
-    }
-  });
-
-  if (!response.ok) {
-    throw new Error(`TSETMC پاسخ HTTP ${response.status} برگرداند.`);
-  }
-
-  const rawText = await response.text();
-  if (rawText.includes("مسدود") || rawText.includes("دسترسی شما") ||
-      rawText.includes("General Error Detected") || rawText.trim().startsWith("<")) {
-    throw new Error("منبع داده دسترسی را مسدود کرده یا پاسخ JSON نیست. ممکن است به IP ایران نیاز باشد.");
-  }
-
-  let payload;
-  try { payload = JSON.parse(rawText); }
-  catch { throw new Error("پاسخ منبع داده قابل‌خواندن نیست."); }
-
-  const rows = payload.marketwatch || payload.marketWatch || payload;
-  if (!Array.isArray(rows)) {
-    throw new Error("ساختار پاسخ بازار با نسخه فعلی برنامه سازگار نیست.");
-  }
-
-  return rows.map(normalizeRow).filter(x => x.symbol !== "نامشخص");
-}
+const BASE = "https://cdn.tsetmc.com/api";
+const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120 Safari/537.36";
 
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
-
-    if (url.pathname === "/api/health") {
-      return json({ ok: true, app: "BourseYar", version: "0.1.0" });
-    }
-
+    if (url.pathname === "/api/health") return json({ok:true, app:"BourseYar", time:new Date().toISOString()});
     if (url.pathname === "/api/market") {
-      try {
-        const rows = await getMarketWatch();
-        return json({
-          ok: true,
-          source: "TSETMC public market watch",
-          fetchedAt: new Date().toISOString(),
-          count: rows.length,
-          rows
-        });
-      } catch (error) {
-        return json({
-          ok: false,
-          error: error.message,
-          rows: [],
-          note: "هیچ داده یا سیگنال ساختگی جایگزین نشده است."
-        }, 503);
-      }
+      const data = await getMarket();
+      return json(data, data.ok ? 200 : 503, {"Cache-Control":"no-store"});
     }
-
+    if (url.pathname.startsWith("/api/")) return json({ok:false,error:"مسیر API پیدا نشد."},404);
     return env.ASSETS.fetch(request);
   }
 };
+
+async function getMarket(){
+  const endpoint = `${BASE}/ClosingPrice/GetMarketWatch?market=0&industrialGroup=&paperTypes%5B0%5D=1&paperTypes%5B1%5D=2&paperTypes%5B2%5D=3&paperTypes%5B3%5D=4&paperTypes%5B4%5D=5&paperTypes%5B5%5D=6&paperTypes%5B6%5D=7&paperTypes%5B7%5D=8&paperTypes%5B8%5D=9&showTraded=true&withBestLimits=false&hEven=0&RefID=0`;
+  try {
+    const res = await fetch(endpoint,{headers:{"User-Agent":UA,"Accept":"application/json"},signal:AbortSignal.timeout(12000)});
+    if(!res.ok) throw new Error(`TSETMC HTTP ${res.status}`);
+    const body = await res.json();
+    const raw = body.marketwatch || body.marketWatch || body;
+    if(!Array.isArray(raw) || !raw.length) throw new Error("پاسخ دیده‌بان خالی است یا ساختارش تغییر کرده.");
+    const rows = raw.map(normalize).filter(x=>x.symbol && x.last>0);
+    if(!rows.length) throw new Error("داده دریافت شد اما نماد قابل‌استفاده پیدا نشد.");
+    const signals = rows.map(score).sort((a,b)=>b.score-a.score);
+    return {ok:true, source:"TSETMC CDN (غیررسمی)", fetchedAt:new Date().toISOString(), count:rows.length, rows:signals};
+  } catch(e) {
+    return {ok:false,source:"TSETMC",count:0,rows:[],error:String(e.message||e),note:"هیچ داده یا سیگنال ساختگی جایگزین نشده است."};
+  }
+}
+function n(v){const x=Number(v);return Number.isFinite(x)?x:0}
+function normalize(r){
+  const last=n(r.pDrCotVal ?? r.pl ?? r.lastPrice);
+  const close=n(r.pClosing ?? r.pc ?? r.closePrice);
+  const yesterday=n(r.priceYesterday ?? r.py ?? r.yesterdayPrice);
+  const volume=n(r.qTotTran5J ?? r.volume ?? r.qTotTran);
+  const base=n(r.baseVol ?? r.baseVolume);
+  return {
+    symbol:String(r.lVal18AFC ?? r.symbol ?? r.instrumentName ?? "").trim(),
+    name:String(r.lVal30 ?? r.name ?? "").trim(),
+    insCode:String(r.insCode ?? ""),
+    last, close, yesterday,
+    changePct:yesterday>0?((close-yesterday)/yesterday)*100:0,
+    lastChangePct:yesterday>0?((last-yesterday)/yesterday)*100:0,
+    volume, baseVolume:base,
+    volumeRatio:base>0?volume/base:0,
+    trades:n(r.zTotTran ?? r.tradeCount),
+    value:n(r.qTotCap ?? r.value),
+    low:n(r.priceMin ?? r.pmin), high:n(r.priceMax ?? r.pmax),
+    market:String(r.flowTitle ?? "")
+  };
+}
+function score(x){
+  let s=0, reasons=[];
+  if(x.changePct>0 && x.changePct<5){s+=25; reasons.push("بازده مثبت روزانه")}
+  if(x.lastChangePct>x.changePct){s+=15; reasons.push("قیمت آخر بالاتر از پایانی")}
+  if(x.volumeRatio>=1.5){s+=25; reasons.push("حجم بالاتر از حجم مبنا")}
+  else if(x.volumeRatio>=1){s+=12; reasons.push("حجم مناسب")}
+  if(x.trades>100){s+=10; reasons.push("تعداد معاملات مناسب")}
+  if(x.changePct>=5){s-=15; reasons.push("رشد نزدیک سقف روزانه")}
+  if(x.changePct<0){s-=30; reasons.push("بازده منفی")}
+  return {...x,score:Math.max(0,Math.min(100,s)),reasons};
+}
+function json(data,status=200,headers={}){return new Response(JSON.stringify(data),{status,headers:{"Content-Type":"application/json; charset=utf-8",...headers}})}

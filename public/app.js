@@ -1,51 +1,6 @@
-const $ = (id) => document.getElementById(id);
-let allRows = [];
-
-function faNumber(value) {
-  if (value === null || value === undefined || !Number.isFinite(Number(value))) return "—";
-  return new Intl.NumberFormat("fa-IR", {maximumFractionDigits: 2}).format(value);
-}
-function render() {
-  const q = $("search").value.trim().toLowerCase();
-  const rows = allRows.filter(r => (r.symbol || "").toLowerCase().includes(q) || (r.name || "").toLowerCase().includes(q));
-  $("rows").innerHTML = rows.slice(0, 500).map(r => {
-    const cls = r.changePct > 0 ? "positive" : r.changePct < 0 ? "negative" : "";
-    return `<tr>
-      <td><strong>${escapeHtml(r.symbol)}</strong></td>
-      <td>${faNumber(r.last)}</td><td>${faNumber(r.close)}</td>
-      <td class="${cls}">${r.changePct === null ? "—" : faNumber(r.changePct) + "٪"}</td>
-      <td>${faNumber(r.volume)}</td><td>${faNumber(r.value)}</td>
-    </tr>`;
-  }).join("") || `<tr><td colspan="6" class="empty">نمادی پیدا نشد.</td></tr>`;
-}
-function escapeHtml(s) {
-  return String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-}
-async function refresh() {
-  const btn = $("refresh");
-  btn.disabled = true; btn.textContent = "در حال دریافت…";
-  $("message").className = "message";
-  $("message").textContent = "در حال ارتباط با منبع داده بازار…";
-  $("status").textContent = "در حال بررسی";
-  try {
-    const res = await fetch("/api/market", {cache:"no-store"});
-    const data = await res.json();
-    if (!res.ok || !data.ok) throw new Error(data.error || "دریافت داده ناموفق بود.");
-    allRows = data.rows || [];
-    $("count").textContent = faNumber(data.count);
-    $("updated").textContent = new Date(data.fetchedAt).toLocaleTimeString("fa-IR");
-    $("status").textContent = "متصل";
-    $("message").textContent = `داده با موفقیت دریافت شد. ${faNumber(data.count)} نماد در فهرست وجود دارد. این اطلاعات صرفاً داده خام بازار است و هنوز سیگنال معاملاتی نیست.`;
-    render();
-  } catch (e) {
-    $("status").textContent = "خطا در اتصال";
-    $("message").className = "message error";
-    $("message").textContent = e.message + " اگر خارج از ایران هستید، ممکن است منبع داده دسترسی IP را محدود کرده باشد.";
-    $("rows").innerHTML = `<tr><td colspan="6" class="empty">داده واقعی دریافت نشد؛ اطلاعات ساختگی نمایش داده نمی‌شود.</td></tr>`;
-    $("count").textContent = "—"; $("updated").textContent = "—";
-  } finally {
-    btn.disabled = false; btn.textContent = "به‌روزرسانی داده";
-  }
-}
-$("refresh").addEventListener("click", refresh);
-$("search").addEventListener("input", render);
+const $=id=>document.getElementById(id);let allRows=[];
+function fmt(v){return Number(v||0).toLocaleString('fa-IR',{maximumFractionDigits:2})}
+function render(){const q=$('search').value.trim().toLowerCase();const rows=allRows.filter(x=>(x.symbol+' '+x.name).toLowerCase().includes(q));$('rows').innerHTML=rows.slice(0,250).map(x=>`<tr><td><b>${esc(x.symbol)}</b><br><small>${esc(x.name)}</small></td><td>${fmt(x.last)}</td><td class="${x.changePct>=0?'positive':'negative'}">${fmt(x.changePct)}٪</td><td>${fmt(x.volumeRatio)}x</td><td class="score">${fmt(x.score)}</td><td>${esc((x.reasons||[]).join('، ')||'نشانه کافی ندارد')}</td></tr>`).join('');}
+function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+async function load(){ $('refresh').disabled=true;$('message').textContent='در حال دریافت داده واقعی بازار…';$('status').textContent='در حال دریافت';try{const r=await fetch('/api/market',{cache:'no-store'});const d=await r.json();if(!d.ok)throw new Error(d.error||'منبع داده پاسخ معتبر نداد.');allRows=d.rows||[];$('count').textContent=fmt(d.count);$('source').textContent=d.source;$('best').textContent=allRows.length?fmt(allRows[0].score):'—';$('updated').textContent='آخرین دریافت: '+new Date(d.fetchedAt).toLocaleString('fa-IR');$('message').textContent='داده دریافت شد. امتیاز فقط برای اولویت‌بندی بررسی است.';$('status').textContent='داده دریافت شد';render();}catch(e){allRows=[];render();$('count').textContent='۰';$('source').textContent='قطع / نامشخص';$('best').textContent='—';$('message').textContent='دریافت داده ناموفق بود: '+e.message+' — هیچ سیگنال ساختگی نمایش داده نمی‌شود.';$('status').textContent='منبع در دسترس نیست';}finally{$('refresh').disabled=false;}}
+$('refresh').addEventListener('click',load);$('search').addEventListener('input',render);load();
