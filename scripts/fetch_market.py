@@ -17,26 +17,16 @@ API = (
 )
 
 HEADERS = {
-    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120 Safari/537.36",
+    "User-Agent": "Mozilla/5.0",
     "Referer": "https://www.tsetmc.com/",
     "Accept": "application/json"
 }
 
-
-def number(value):
+def num(value):
     try:
         return float(value or 0)
     except (TypeError, ValueError):
         return 0.0
-
-
-def get_field(item, *names):
-    for name in names:
-        value = item.get(name)
-        if value is not None and value != "":
-            return value
-    return None
-
 
 def main():
     print("Connecting to TSETMC...")
@@ -46,81 +36,34 @@ def main():
         headers=HEADERS,
         timeout=45
     )
-
-    print("HTTP STATUS:", response.status_code)
     response.raise_for_status()
 
     data = response.json()
-
-    print("RESPONSE KEYS:", list(data.keys()))
-
-    source_rows = data.get("marketwatch")
-
-    if isinstance(source_rows, dict):
-        print("MARKETWATCH KEYS:", list(source_rows.keys()))
-        source_rows = (
-            source_rows.get("marketwatch")
-            or source_rows.get("data")
-            or source_rows.get("items")
-        )
+    source_rows = data.get("marketwatch", [])
 
     if not isinstance(source_rows, list):
-        print("INVALID MARKETWATCH STRUCTURE:")
-        print(json.dumps(data, ensure_ascii=False)[:4000])
-        raise Exception("ساختار marketwatch معتبر نیست")
+        raise Exception("Invalid marketwatch data")
 
-    print("SOURCE ROW COUNT:", len(source_rows))
-
-    if source_rows:
-        print(
-            "FIRST ROW SAMPLE:",
-            json.dumps(source_rows[0], ensure_ascii=False)[:4000]
-        )
+    print("Received rows:", len(source_rows))
 
     rows = []
 
     for item in source_rows:
-        if not isinstance(item, dict):
-            continue
+        symbol = str(item.get("lva") or "").strip()
+        name = str(item.get("lvc") or "").strip()
 
-        symbol = str(get_field(
-            item, "lVal18AFC", "lVal18", "symbol"
-        ) or "").strip()
+        last = num(item.get("pdv"))
+        close = num(item.get("pcl"))
+        yesterday = num(item.get("py"))
+        volume = num(item.get("qtj"))
+        base = num(item.get("bv"))
+        trades = num(item.get("ztt"))
 
-        name = str(get_field(
-            item, "lVal30", "name"
-        ) or "")
-
-        last = number(get_field(
-            item, "pDrCotVal", "pl", "last"
-        ))
-
-        close = number(get_field(
-            item, "pClosing", "pc", "close"
-        ))
-
-        yesterday = number(get_field(
-            item, "priceYesterday", "py", "yesterday"
-        ))
-
-        volume = number(get_field(
-            item, "qTotTran5J", "tvol", "volume"
-        ))
-
-        base = number(get_field(
-            item, "baseVol", "bvol", "baseVolume"
-        ))
-
-        trades = number(get_field(
-            item, "zTotTran", "tno", "trades"
-        ))
-
-        if not symbol or last <= 0 or yesterday <= 0:
+        if not symbol or last <= 0 or close <= 0 or yesterday <= 0:
             continue
 
         change = (close - yesterday) / yesterday * 100
         last_change = (last - yesterday) / yesterday * 100
-
         ratio = volume / base if base > 0 else 0
 
         score = 0
@@ -167,12 +110,10 @@ def main():
             "reasons": reasons
         })
 
-    print("VALID SYMBOL COUNT:", len(rows))
+    print("Valid symbols:", len(rows))
 
     if not rows:
-        raise Exception(
-            "نمادی استخراج نشد. لطفاً RESPONSE KEYS و FIRST ROW SAMPLE را بررسی کنید."
-        )
+        raise Exception("No valid symbols extracted")
 
     rows.sort(key=lambda x: x["score"], reverse=True)
 
@@ -191,12 +132,11 @@ def main():
         encoding="utf-8"
     )
 
-    print("SUCCESS: Saved", len(rows), "symbols")
-
+    print("SUCCESS:", len(rows), "symbols saved")
 
 if __name__ == "__main__":
     try:
         main()
     except Exception as error:
-        print("FINAL ERROR:", str(error))
+        print("ERROR:", str(error))
         sys.exit(1)
