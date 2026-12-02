@@ -76,13 +76,14 @@ def main():
     excluded = 0
     missing_base = 0
 
+    debug_symbols = {"اروند", "وبصادر", "تاصیکو"}
+
     for item in source_rows:
 
         yval = str(
             item.get("yVal", item.get("yval", ""))
         ).strip()
 
-        # Ordinary shares only
         if yval != "300":
             excluded += 1
             continue
@@ -97,6 +98,12 @@ def main():
         base = num(item.get("bv"))
         trades = num(item.get("ztt"))
 
+        # Debug raw data for selected symbols
+        if symbol in debug_symbols:
+            print("BASE DEBUG:", symbol, json.dumps(
+                item, ensure_ascii=False
+            ))
+
         if not symbol or last <= 0 or close <= 0 or yesterday <= 0:
             excluded += 1
             continue
@@ -105,12 +112,13 @@ def main():
         last_change = (last - yesterday) / yesterday * 100
         last_vs_close = (last - close) / close * 100
 
+        ratio = None
+
         if base > 0 and volume > 0:
-            ratio = volume / base
-            if ratio > 20:
-                ratio = None
-        else:
-            ratio = None
+            calculated_ratio = volume / base
+
+            if calculated_ratio <= 20:
+                ratio = calculated_ratio
 
         if ratio is None:
             missing_base += 1
@@ -118,38 +126,32 @@ def main():
         score = 0
         reasons = []
 
-        # Closing price growth: maximum 20
         if change > 0:
             points = min(change * 5, 20)
             score += points
             reasons.append("رشد قیمت پایانی")
 
-        # Last price strength: maximum 15
         if last_vs_close > 0:
             points = min(last_vs_close * 5, 15)
             score += points
             reasons.append("قدرت آخرین معامله")
 
-        # Volume/base volume: maximum 25
-        if ratio is not None:
-            if ratio >= 1:
-                points = min(ratio * 8, 25)
-                score += points
-                reasons.append("حجم معاملات مناسب")
+        if ratio is not None and ratio >= 1:
+            points = min(ratio * 8, 25)
+            score += points
+            reasons.append("حجم معاملات مناسب")
 
-        # Number of trades: maximum 15
         if trades > 0:
             points = min(trades / 100, 15)
             score += points
+
             if points >= 3:
                 reasons.append("تعداد معاملات مناسب")
 
-        # Negative daily performance penalty
         if change < 0:
             score -= 15
             reasons.append("افت قیمت")
 
-        # Avoid chasing very high daily growth
         if change >= 4.5:
             score -= 15
             reasons.append("رشد زیاد روزانه")
