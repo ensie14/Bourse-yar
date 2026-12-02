@@ -67,7 +67,8 @@ def get_real_base_volume(ins_code):
 
     try:
         data = get_json(INFO_API.format(ins_code))
-        info = data.get("instrumentInfo", {})
+        print("RAW INFO:", json.dumps(data, ensure_ascii=False))
+info = data.get("instrumentInfo", {})
 
         if isinstance(info, list):
             info = info[0] if info else {}
