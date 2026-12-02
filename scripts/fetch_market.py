@@ -17,8 +17,6 @@ API = (
     "&withBestLimits=false&hEven=0&RefID=0"
 )
 
-INFO_API = "https://cdn.tsetmc.com/api/Instrument/GetInstrumentInfo/{}"
-
 HEADERS = {
     "User-Agent": "Mozilla/5.0",
     "Referer": "https://www.tsetmc.com/",
@@ -33,14 +31,24 @@ def num(value):
         return 0.0
 
 
-def get_json(url):
+def get_market_data():
+    retry_statuses = (429, 500, 502, 503, 504)
+
     for attempt in range(1, 6):
         try:
+            print(f"Connecting to TSETMC... Attempt {attempt}/5")
+
             response = requests.get(
-                url,
+                API,
                 headers=HEADERS,
-                timeout=30
+                timeout=45
             )
+
+            if response.status_code in retry_statuses:
+                raise requests.exceptions.HTTPError(
+                    f"HTTP {response.status_code}"
+                )
+
             response.raise_for_status()
             return response.json()
 
@@ -50,17 +58,14 @@ def get_json(url):
             if attempt == 5:
                 raise
 
-            time.sleep(attempt * 3)
-
-
-def get_market_data():
-    print("Connecting to TSETMC...")
-    data = get_json(API)
-    return data.get("marketwatch", [])
+            wait = attempt * 5
+            print(f"Retrying in {wait} seconds...")
+            time.sleep(wait)
 
 
 def main():
-    source_rows = get_market_data()
+    data = get_market_data()
+    source_rows = data.get("marketwatch", [])
 
     if not isinstance(source_rows, list):
         raise Exception("Invalid marketwatch data")
@@ -69,9 +74,6 @@ def main():
 
     rows = []
     excluded = 0
-    missing_base = 0
-
-    debug_symbols = {"اروند", "وبصادر", "تاصیکو"}
 
     for item in source_rows:
 
@@ -85,22 +87,12 @@ def main():
 
         symbol = str(item.get("lva") or "").strip()
         name = str(item.get("lvc") or "").strip()
-        ins_code = str(item.get("insCode") or "").strip()
 
         last = num(item.get("pdv"))
         close = num(item.get("pcl"))
         yesterday = num(item.get("py"))
         volume = num(item.get("qtj"))
-        base = num(item.get("bv"))
         trades = num(item.get("ztt"))
-
-        # Print raw TSETMC data for base-volume investigation
-        if symbol in debug_symbols:
-            print(
-                "BASE DEBUG:",
-                symbol,
-                json.dumps(item, ensure_ascii=False)
-            )
 
         if not symbol or last <= 0 or close <= 0 or yesterday <= 0:
             excluded += 1
@@ -110,35 +102,22 @@ def main():
         last_change = (last - yesterday) / yesterday * 100
         last_vs_close = (last - close) / close * 100
 
-        ratio = None
-
-        if base > 1 and volume > 0:
-            calculated_ratio = volume / base
-
-            if calculated_ratio <= 20:
-                ratio = calculated_ratio
-
-        if ratio is None:
-            missing_base += 1
-
         score = 0
         reasons = []
 
+        # Closing price growth: maximum 20
         if change > 0:
             points = min(change * 5, 20)
             score += points
             reasons.append("رشد قیمت پایانی")
 
+        # Last price strength: maximum 15
         if last_vs_close > 0:
             points = min(last_vs_close * 5, 15)
             score += points
             reasons.append("قدرت آخرین معامله")
 
-        if ratio is not None and ratio >= 1:
-            points = min(ratio * 8, 25)
-            score += points
-            reasons.append("حجم معاملات مناسب")
-
+        # Number of trades: maximum 15
         if trades > 0:
             points = min(trades / 100, 15)
             score += points
@@ -146,15 +125,18 @@ def main():
             if points >= 3:
                 reasons.append("تعداد معاملات مناسب")
 
+        # Negative daily performance penalty
         if change < 0:
             score -= 15
             reasons.append("افت قیمت")
 
+        # Avoid chasing very high daily growth
         if change >= 4.5:
             score -= 15
             reasons.append("رشد زیاد روزانه")
 
-        score = max(0, min(100, round(score, 1)))
+        # Rescale the remaining 50-point score to 100
+        score = max(0, min(100, round(score * 2, 1)))
 
         rows.append({
             "symbol": symbol,
@@ -165,8 +147,6 @@ def main():
             "changePct": round(change, 3),
             "lastChangePct": round(last_change, 3),
             "volume": volume,
-            "baseVolume": base,
-            "volumeRatio": round(ratio, 3) if ratio is not None else 0,
             "trades": int(trades),
             "score": score,
             "reasons": reasons
@@ -194,7 +174,6 @@ def main():
 
     print("Excluded symbols:", excluded)
     print("Valid ordinary shares:", len(rows))
-    print("Missing or invalid base volume:", missing_base)
     print("SUCCESS")
 
 
