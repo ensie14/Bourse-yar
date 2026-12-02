@@ -15,7 +15,7 @@ HEADERS = {
 }
 HISTORY_DAYS = 30
 KEEP_DAYS = 25
-MAX_WORKERS = 8
+MAX_WORKERS = 1
 
 
 def load_json(path, default):
