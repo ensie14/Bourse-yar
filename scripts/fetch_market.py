@@ -22,6 +22,7 @@ HEADERS = {
     "Accept": "application/json"
 }
 
+
 def num(value):
     try:
         return float(value or 0)
@@ -45,10 +46,11 @@ def main():
 
     rows = []
     excluded = 0
+    missing_base = 0
 
     for item in source_rows:
 
-        # فقط سهام عادی
+        # Ordinary shares
         if str(item.get("yVal") or "").strip() != "300":
             excluded += 1
             continue
@@ -68,53 +70,72 @@ def main():
             continue
 
         change = (close - yesterday) / yesterday * 100
-        last_change = (last - yesterday) / yesterday * 100
         last_vs_close = (last - close) / close * 100
 
-        # نسبت حجم فقط در محدوده قابل بررسی
+        # Volume / Base Volume
         ratio = None
 
-        if base >= 1000 and volume >= 0:
+        if base > 0 and volume > 0:
             calculated_ratio = volume / base
 
-            if 0 <= calculated_ratio <= 20:
+            if calculated_ratio <= 20:
                 ratio = calculated_ratio
 
-        # امتیازدهی تدریجی
+        if ratio is None:
+            missing_base += 1
+
+        # Preliminary screening score
         score = 0
         reasons = []
 
-        # روند مثبت قیمت پایانی
+        # Closing price growth
         if 0 < change < 4.5:
-            points = min(change / 3, 1) * 20
+            points = min(change / 3, 1) * 25
             score += points
-            reasons.append("رشد قیمت پایانی")
 
-        # قدرت آخرین معامله نسبت به قیمت پایانی
+            if points >= 5:
+                reasons.append("رشد قیمت پایانی")
+
+        # Last price strength
         if last_vs_close > 0:
-            points = min(last_vs_close / 1, 1) * 15
+            points = min(last_vs_close / 1, 1) * 20
             score += points
-            reasons.append("قدرت آخرین معامله")
 
-        # حجم معاملات نسبت به حجم مبنا
+            if points >= 5:
+                reasons.append("آخرین معامله بالاتر از پایانی")
+
+        # Volume relative to base volume
         if ratio is not None and ratio >= 1:
-            points = min((ratio - 1) / 4, 1) * 25
+            points = min((ratio - 1) / 4, 1) * 30
             score += points
-            reasons.append("حجم معاملات مناسب")
 
-        # تعداد معاملات
+            if points >= 5:
+                reasons.append("حجم بالاتر از مبنا")
+
+        # Number of trades
         if trades >= 10:
             points = min(trades / 200, 1) * 15
             score += points
-            reasons.append("تعداد معاملات مناسب")
 
-        # جلوگیری از امتیاز مثبت برای رشد منفی
+            if points >= 3:
+                reasons.append("تعداد معاملات مناسب")
+
+        # Negative conditions
         if change < 0:
             score -= 20
+            reasons.append("قیمت پایانی منفی")
 
-        # احتیاط در نزدیکی سقف رشد روزانه
         if change >= 4.5:
             score -= 15
+            reasons.append("نزدیک سقف رشد روزانه")
+
+        if last_vs_close < -0.5:
+            score -= 10
+            reasons.append("آخرین معامله ضعیف‌تر از پایانی")
+
+        if trades < 10:
+            score -= 10
+            reasons.append("تعداد معاملات بسیار کم")
 
         score = round(max(0, min(100, score)), 1)
 
@@ -125,7 +146,9 @@ def main():
             "close": close,
             "yesterday": yesterday,
             "changePct": round(change, 3),
-            "lastChangePct": round(last_change, 3),
+            "lastChangePct": round(
+                (last - yesterday) / yesterday * 100, 3
+            ),
             "volume": volume,
             "baseVolume": base,
             "volumeRatio": round(ratio, 3) if ratio is not None else 0,
@@ -136,6 +159,7 @@ def main():
 
     print("Excluded symbols:", excluded)
     print("Valid ordinary shares:", len(rows))
+    print("Missing or invalid base volume:", missing_base)
 
     if not rows:
         raise Exception("No valid ordinary shares extracted")
