@@ -1,4 +1,3 @@
-
 import json
 import sys
 import time
@@ -37,27 +36,23 @@ def get_market_data():
     for attempt in range(1, 6):
         try:
             print(f"Connecting to TSETMC... Attempt {attempt}/5")
-
-            response = requests.get(
-                API,
-                headers=HEADERS,
-                timeout=45
-            )
+            response = requests.get(API, headers=HEADERS, timeout=45)
 
             if response.status_code in retry_statuses:
-                raise requests.exceptions.HTTPError(
-                    f"HTTP {response.status_code}"
-                )
+                raise requests.exceptions.HTTPError(f"HTTP {response.status_code}")
 
             response.raise_for_status()
-            return response.json()
+            payload = response.json()
 
-        except requests.exceptions.RequestException as error:
+            if not isinstance(payload.get("marketwatch"), list):
+                raise ValueError("Invalid marketwatch response")
+
+            return payload
+
+        except (requests.exceptions.RequestException, ValueError) as error:
             print("Connection error:", error)
-
             if attempt == 5:
                 raise
-
             wait = attempt * 5
             print(f"Retrying in {wait} seconds...")
             time.sleep(wait)
@@ -65,28 +60,21 @@ def get_market_data():
 
 def main():
     data = get_market_data()
-    source_rows = data.get("marketwatch", [])
-
-    if not isinstance(source_rows, list):
-        raise Exception("Invalid marketwatch data")
-
+    source_rows = data["marketwatch"]
     print("Source row count:", len(source_rows))
 
     rows = []
     excluded = 0
 
     for item in source_rows:
-
-        yval = str(
-            item.get("yVal", item.get("yval", ""))
-        ).strip()
-
+        yval = str(item.get("yVal", item.get("yval", ""))).strip()
         if yval != "300":
             excluded += 1
             continue
 
         symbol = str(item.get("lva") or "").strip()
         name = str(item.get("lvc") or "").strip()
+        ins_code = str(item.get("insCode") or item.get("inscode") or "").strip()
 
         last = num(item.get("pdv"))
         close = num(item.get("pcl"))
@@ -105,40 +93,32 @@ def main():
         score = 0
         reasons = []
 
-        # Closing price growth: maximum 20
         if change > 0:
-            points = min(change * 5, 20)
-            score += points
+            score += min(change * 5, 20)
             reasons.append("رشد قیمت پایانی")
 
-        # Last price strength: maximum 15
         if last_vs_close > 0:
-            points = min(last_vs_close * 5, 15)
-            score += points
+            score += min(last_vs_close * 5, 15)
             reasons.append("قدرت آخرین معامله")
 
-        # Number of trades: maximum 15
         if trades > 0:
             points = min(trades / 100, 15)
             score += points
-
             if points >= 3:
                 reasons.append("تعداد معاملات مناسب")
 
-        # Negative daily performance penalty
         if change < 0:
             score -= 15
             reasons.append("افت قیمت")
 
-        # Avoid chasing very high daily growth
         if change >= 4.5:
             score -= 15
             reasons.append("رشد زیاد روزانه")
 
-        # Rescale the remaining 50-point score to 100
         score = max(0, min(100, round(score * 2, 1)))
 
         rows.append({
+            "insCode": ins_code,
             "symbol": symbol,
             "name": name,
             "last": last,
@@ -152,10 +132,7 @@ def main():
             "reasons": reasons
         })
 
-    rows.sort(
-        key=lambda x: x["score"],
-        reverse=True
-    )
+    rows.sort(key=lambda x: x["score"], reverse=True)
 
     result = {
         "ok": True,
@@ -166,14 +143,19 @@ def main():
     }
 
     Path("data").mkdir(exist_ok=True)
-
     Path("data/market.json").write_text(
         json.dumps(result, ensure_ascii=False),
         encoding="utf-8"
     )
 
+    identified = sum(1 for row in rows if row["insCode"])
     print("Excluded symbols:", excluded)
     print("Valid ordinary shares:", len(rows))
+    print("Rows with insCode:", identified)
+
+    if identified < len(rows) * 0.95:
+        raise RuntimeError("Too many rows are missing insCode; refusing to publish incomplete identifiers")
+
     print("SUCCESS")
 
 
