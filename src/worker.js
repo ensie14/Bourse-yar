@@ -1,10 +1,8 @@
-
-const DATA_URL = "https://raw.githubusercontent.com/ensie14/Bourse-yar/main/data/market.json";
+const RAW_BASE = "https://raw.githubusercontent.com/ensie14/Bourse-yar/main/data/";
 
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
-
     const headers = {
       "Access-Control-Allow-Origin": "*",
       "Access-Control-Allow-Methods": "GET, OPTIONS",
@@ -19,29 +17,27 @@ export default {
       return json({ ok: true, app: "BourseYar" }, 200, headers);
     }
 
-    if (url.pathname === "/api/market") {
+    const dataFiles = {
+      "/api/market": "market.json",
+      "/api/history": "history.json"
+    };
+
+    if (dataFiles[url.pathname]) {
       try {
-        const response = await fetch(DATA_URL, {
-          headers: { "Accept": "application/json" }
+        const response = await fetch(RAW_BASE + dataFiles[url.pathname], {
+          headers: { "Accept": "application/json" },
+          cf: { cacheTtl: 0, cacheEverything: false }
         });
 
-        if (!response.ok) {
-          throw new Error(`GitHub HTTP ${response.status}`);
-        }
+        if (!response.ok) throw new Error(`GitHub HTTP ${response.status}`);
 
         const data = await response.json();
-
-        if (!data.ok || !Array.isArray(data.rows)) {
-          throw new Error("Invalid market data");
-        }
+        if (!data.ok) throw new Error("Invalid data file");
 
         return json(data, 200, headers);
-
       } catch (e) {
         return json({
           ok: false,
-          count: 0,
-          rows: [],
           error: e.message,
           note: "داده واقعی دریافت نشد."
         }, 503, headers);
