@@ -2,6 +2,9 @@
 name: Update Iran market data
 
 on:
+  push:
+    paths:
+      - '.github/workflows/update-market.yml'
   workflow_dispatch:
   schedule:
     - cron: "*/15 * * * 0-3,6"
