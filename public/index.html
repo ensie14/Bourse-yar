@@ -1,8 +1,46 @@
 <!doctype html>
-<html lang="fa" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#101827"><title>بورس‌یار</title><link rel="stylesheet" href="/style.css"></head>
-<body><header><div><h1>بورس‌یار</h1><p>دیده‌بان هوشمند معاملات کوتاه‌مدت</p></div><span id="status" class="status">در حال اتصال…</span></header>
-<main><section class="intro"><h2>شناسایی نمادهای دارای نشانه‌های اولیه رشد</h2><p>اطلاعات از منبع بازار دریافت می‌شود؛ در صورت قطع منبع، هیچ داده‌ای ساخته نمی‌شود.</p><button id="refresh">به‌روزرسانی بازار</button><small id="updated">هنوز داده‌ای دریافت نشده</small></section>
-<section class="stats"><article><span>تعداد نمادها</span><b id="count">—</b></article><article><span>منبع داده</span><b id="source">—</b></article><article><span>بهترین امتیاز</span><b id="best">—</b></article></section>
-<section class="panel"><div class="panelhead"><h2>فهرست بررسی</h2><input id="search" placeholder="جست‌وجوی نماد…" /></div><div id="message" class="message">برای دریافت اطلاعات بازار، دکمه به‌روزرسانی را بزن.</div>
-<div class="tablewrap"><table><thead><tr><th>نماد</th><th>آخرین قیمت</th><th>درصد تغییر</th><th>نسبت حجم به مبنا</th><th>امتیاز</th><th>دلایل</th></tr></thead><tbody id="rows"></tbody></table></div></section>
-<footer>نسخه آزمایشی — امتیازها صرفاً غربالگری‌اند، نه توصیه قطعی خرید یا فروش. پیش از استفاده واقعی باید داده تاریخی، بک‌تست و حدضرر آزمایش شود.</footer></main><script src="/app.js"></script></body></html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#101827">
+  <title>بورس‌یار</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<header>
+  <div><h1>بورس‌یار</h1><p>دیده‌بان هوشمند معاملات کوتاه‌مدت</p></div>
+  <span id="status" class="status">در حال اتصال…</span>
+</header>
+<main>
+  <section class="intro">
+    <h2>شناسایی نمادهای دارای نشانه‌های اولیه رشد</h2>
+    <p>اطلاعات از منبع بازار دریافت می‌شود؛ در صورت قطع منبع، هیچ داده‌ای ساخته نمی‌شود.</p>
+    <button id="refresh">به‌روزرسانی بازار</button>
+    <small id="updated">هنوز داده‌ای دریافت نشده</small>
+    <small id="historyUpdated">تاریخچه هنوز دریافت نشده</small>
+  </section>
+  <section class="stats">
+    <article><span>تعداد نمادها</span><b id="count">—</b></article>
+    <article><span>منبع داده</span><b id="source">—</b></article>
+    <article><span>بهترین امتیاز</span><b id="best">—</b></article>
+  </section>
+  <section class="panel">
+    <div class="panelhead"><h2>فهرست بررسی</h2><input id="search" placeholder="جست‌وجوی نماد…"></div>
+    <div id="message" class="message">برای دریافت اطلاعات بازار، دکمه به‌روزرسانی را بزن.</div>
+    <div class="tablewrap">
+      <table>
+        <thead><tr>
+          <th>نماد</th><th>آخرین قیمت</th><th>درصد تغییر</th>
+          <th>حجم / میانگین ۵ روز</th><th>میانگین حجم ۵ روز</th>
+          <th>میانگین حجم ۲۰ روز</th><th>امتیاز غربالگری</th><th>دلایل</th>
+        </tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+  </section>
+  <footer>نسخه آزمایشی — امتیازها توصیه قطعی خرید یا فروش نیستند. اطلاعات تاریخچه و نسبت حجم فقط پس از دریافت داده معتبر نمایش داده می‌شوند. پیش از استفاده واقعی، بک‌تست و معاملات آزمایشی ضروری است.</footer>
+</main>
+<script src="/app.js"></script>
+</body>
+</html>
