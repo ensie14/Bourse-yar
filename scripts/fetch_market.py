@@ -17,11 +17,16 @@ API = (
     "&withBestLimits=false&hEven=0&RefID=0"
 )
 
+INFO_API = "https://cdn.tsetmc.com/api/Instrument/GetInstrumentInfo/{}"
+
 HEADERS = {
     "User-Agent": "Mozilla/5.0",
     "Referer": "https://www.tsetmc.com/",
     "Accept": "application/json"
 }
+
+session = requests.Session()
+session.headers.update(HEADERS)
 
 
 def num(value):
@@ -31,20 +36,12 @@ def num(value):
         return 0.0
 
 
-def get_market_data():
-    retry_statuses = (429, 500, 502, 503, 504)
-
+def get_json(url):
     for attempt in range(1, 6):
         try:
-            print(f"Connecting to TSETMC... Attempt {attempt}/5")
+            response = session.get(url, timeout=30)
 
-            response = requests.get(
-                API,
-                headers=HEADERS,
-                timeout=45
-            )
-
-            if response.status_code in retry_statuses:
+            if response.status_code in (429, 500, 502, 503, 504):
                 raise requests.exceptions.HTTPError(
                     f"HTTP {response.status_code}"
                 )
@@ -52,20 +49,38 @@ def get_market_data():
             response.raise_for_status()
             return response.json()
 
-        except requests.exceptions.RequestException as error:
-            print("Connection error:", error)
-
+        except requests.exceptions.RequestException:
             if attempt == 5:
                 raise
+            time.sleep(attempt * 3)
 
-            wait = attempt * 5
-            print(f"Retrying in {wait} seconds...")
-            time.sleep(wait)
+
+def get_market_data():
+    print("Connecting to TSETMC...")
+    data = get_json(API)
+    return data.get("marketwatch", [])
+
+
+def get_real_base_volume(ins_code):
+    if not ins_code:
+        return 0.0
+
+    try:
+        data = get_json(INFO_API.format(ins_code))
+        info = data.get("instrumentInfo", {})
+
+        if isinstance(info, list):
+            info = info[0] if info else {}
+
+        return num(info.get("baseVol"))
+
+    except Exception as error:
+        print("Base volume API error:", ins_code, error)
+        return 0.0
 
 
 def main():
-    data = get_market_data()
-    source_rows = data.get("marketwatch", [])
+    source_rows = get_market_data()
 
     if not isinstance(source_rows, list):
         raise Exception("Invalid marketwatch data")
@@ -78,7 +93,7 @@ def main():
 
     debug_symbols = {"اروند", "وبصادر", "تاصیکو"}
 
-    for item in source_rows:
+    for index, item in enumerate(source_rows, 1):
 
         yval = str(
             item.get("yVal", item.get("yval", ""))
@@ -90,6 +105,7 @@ def main():
 
         symbol = str(item.get("lva") or "").strip()
         name = str(item.get("lvc") or "").strip()
+        ins_code = str(item.get("insCode") or "").strip()
 
         last = num(item.get("pdv"))
         close = num(item.get("pcl"))
@@ -98,11 +114,19 @@ def main():
         base = num(item.get("bv"))
         trades = num(item.get("ztt"))
 
-        # Debug raw data for selected symbols
+        # Use the instrument information API when market watch
+        # does not provide a valid base volume.
+        if base <= 1:
+            time.sleep(0.2)
+            base = get_real_base_volume(ins_code)
+
         if symbol in debug_symbols:
-            print("BASE DEBUG:", symbol, json.dumps(
-                item, ensure_ascii=False
-            ))
+            print(
+                "BASE RESULT:",
+                symbol,
+                "insCode:", ins_code,
+                "baseVolume:", base
+            )
 
         if not symbol or last <= 0 or close <= 0 or yesterday <= 0:
             excluded += 1
@@ -114,7 +138,7 @@ def main():
 
         ratio = None
 
-        if base > 0 and volume > 0:
+        if base > 1 and volume > 0:
             calculated_ratio = volume / base
 
             if calculated_ratio <= 20:
@@ -174,10 +198,10 @@ def main():
             "reasons": reasons
         })
 
-    rows.sort(
-        key=lambda x: x["score"],
-        reverse=True
-    )
+        if index % 50 == 0:
+            print(f"Processed {index}/{len(source_rows)} rows")
+
+    rows.sort(key=lambda x: x["score"], reverse=True)
 
     result = {
         "ok": True,
