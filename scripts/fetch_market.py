@@ -25,9 +25,6 @@ HEADERS = {
     "Accept": "application/json"
 }
 
-session = requests.Session()
-session.headers.update(HEADERS)
-
 
 def num(value):
     try:
@@ -39,19 +36,20 @@ def num(value):
 def get_json(url):
     for attempt in range(1, 6):
         try:
-            response = session.get(url, timeout=30)
-
-            if response.status_code in (429, 500, 502, 503, 504):
-                raise requests.exceptions.HTTPError(
-                    f"HTTP {response.status_code}"
-                )
-
+            response = requests.get(
+                url,
+                headers=HEADERS,
+                timeout=30
+            )
             response.raise_for_status()
             return response.json()
 
-        except requests.exceptions.RequestException:
+        except requests.exceptions.RequestException as error:
+            print("Connection error:", error)
+
             if attempt == 5:
                 raise
+
             time.sleep(attempt * 3)
 
 
@@ -59,25 +57,6 @@ def get_market_data():
     print("Connecting to TSETMC...")
     data = get_json(API)
     return data.get("marketwatch", [])
-
-
-def get_real_base_volume(ins_code):
-    if not ins_code:
-        return 0.0
-
-    try:
-        data = get_json(INFO_API.format(ins_code))
-        print("RAW INFO:", json.dumps(data, ensure_ascii=False))
-info = data.get("instrumentInfo", {})
-
-        if isinstance(info, list):
-            info = info[0] if info else {}
-
-        return num(info.get("baseVol"))
-
-    except Exception as error:
-        print("Base volume API error:", ins_code, error)
-        return 0.0
 
 
 def main():
@@ -94,7 +73,7 @@ def main():
 
     debug_symbols = {"اروند", "وبصادر", "تاصیکو"}
 
-    for index, item in enumerate(source_rows, 1):
+    for item in source_rows:
 
         yval = str(
             item.get("yVal", item.get("yval", ""))
@@ -115,18 +94,12 @@ def main():
         base = num(item.get("bv"))
         trades = num(item.get("ztt"))
 
-        # Use the instrument information API when market watch
-        # does not provide a valid base volume.
-        if base <= 1:
-            time.sleep(0.2)
-            base = get_real_base_volume(ins_code)
-
+        # Print raw TSETMC data for base-volume investigation
         if symbol in debug_symbols:
             print(
-                "BASE RESULT:",
+                "BASE DEBUG:",
                 symbol,
-                "insCode:", ins_code,
-                "baseVolume:", base
+                json.dumps(item, ensure_ascii=False)
             )
 
         if not symbol or last <= 0 or close <= 0 or yesterday <= 0:
@@ -199,10 +172,10 @@ def main():
             "reasons": reasons
         })
 
-        if index % 50 == 0:
-            print(f"Processed {index}/{len(source_rows)} rows")
-
-    rows.sort(key=lambda x: x["score"], reverse=True)
+    rows.sort(
+        key=lambda x: x["score"],
+        reverse=True
+    )
 
     result = {
         "ok": True,
