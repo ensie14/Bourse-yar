@@ -23,6 +23,7 @@ HEADERS = {
     "Accept": "application/json"
 }
 
+
 def num(value):
     try:
         return float(value or 0)
@@ -64,17 +65,28 @@ def get_market_data():
 
 def main():
     data = get_market_data()
-
     source_rows = data.get("marketwatch", [])
 
     if not isinstance(source_rows, list):
         raise Exception("Invalid marketwatch data")
 
-    print("Received rows:", len(source_rows))
+    print("Source row count:", len(source_rows))
 
     rows = []
+    excluded = 0
+    missing_base = 0
 
     for item in source_rows:
+
+        yval = str(
+            item.get("yVal", item.get("yval", ""))
+        ).strip()
+
+        # Ordinary shares only
+        if yval != "300":
+            excluded += 1
+            continue
+
         symbol = str(item.get("lva") or "").strip()
         name = str(item.get("lvc") or "").strip()
 
@@ -86,39 +98,63 @@ def main():
         trades = num(item.get("ztt"))
 
         if not symbol or last <= 0 or close <= 0 or yesterday <= 0:
+            excluded += 1
             continue
 
         change = (close - yesterday) / yesterday * 100
         last_change = (last - yesterday) / yesterday * 100
-        ratio = volume / base if base > 0 else 0
+        last_vs_close = (last - close) / close * 100
+
+        if base > 0 and volume > 0:
+            ratio = volume / base
+            if ratio > 20:
+                ratio = None
+        else:
+            ratio = None
+
+        if ratio is None:
+            missing_base += 1
 
         score = 0
         reasons = []
 
-        if 0 < change < 5:
-            score += 25
-            reasons.append("بازده مثبت")
+        # Closing price growth: maximum 20
+        if change > 0:
+            points = min(change * 5, 20)
+            score += points
+            reasons.append("رشد قیمت پایانی")
 
-        if last_change > change:
-            score += 15
-            reasons.append("آخرین قیمت بالاتر از پایانی")
+        # Last price strength: maximum 15
+        if last_vs_close > 0:
+            points = min(last_vs_close * 5, 15)
+            score += points
+            reasons.append("قدرت آخرین معامله")
 
-        if ratio >= 1.5:
-            score += 25
-            reasons.append("حجم بالا")
-        elif ratio >= 1:
-            score += 12
-            reasons.append("حجم مناسب")
+        # Volume/base volume: maximum 25
+        if ratio is not None:
+            if ratio >= 1:
+                points = min(ratio * 8, 25)
+                score += points
+                reasons.append("حجم معاملات مناسب")
 
-        if trades > 100:
-            score += 10
-            reasons.append("تعداد معاملات مناسب")
+        # Number of trades: maximum 15
+        if trades > 0:
+            points = min(trades / 100, 15)
+            score += points
+            if points >= 3:
+                reasons.append("تعداد معاملات مناسب")
 
-        if change >= 5:
-            score -= 15
-
+        # Negative daily performance penalty
         if change < 0:
-            score -= 30
+            score -= 15
+            reasons.append("افت قیمت")
+
+        # Avoid chasing very high daily growth
+        if change >= 4.5:
+            score -= 15
+            reasons.append("رشد زیاد روزانه")
+
+        score = max(0, min(100, round(score, 1)))
 
         rows.append({
             "symbol": symbol,
@@ -130,18 +166,16 @@ def main():
             "lastChangePct": round(last_change, 3),
             "volume": volume,
             "baseVolume": base,
-            "volumeRatio": round(ratio, 3),
+            "volumeRatio": round(ratio, 3) if ratio is not None else 0,
             "trades": int(trades),
-            "score": max(0, min(100, score)),
+            "score": score,
             "reasons": reasons
         })
 
-    print("Valid symbols:", len(rows))
-
-    if not rows:
-        raise Exception("No valid symbols extracted")
-
-    rows.sort(key=lambda x: x["score"], reverse=True)
+    rows.sort(
+        key=lambda x: x["score"],
+        reverse=True
+    )
 
     result = {
         "ok": True,
@@ -158,7 +192,10 @@ def main():
         encoding="utf-8"
     )
 
-    print("SUCCESS:", len(rows), "symbols saved")
+    print("Excluded symbols:", excluded)
+    print("Valid ordinary shares:", len(rows))
+    print("Missing or invalid base volume:", missing_base)
+    print("SUCCESS")
 
 
 if __name__ == "__main__":
