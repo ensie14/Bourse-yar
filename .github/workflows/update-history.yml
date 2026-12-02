@@ -1,6 +1,9 @@
 name: Update daily stock history
 
 on:
+  push:
+    paths:
+      - '.github/workflows/update-history.yml'
   workflow_dispatch:
   schedule:
     # 15:30 Tehran time, after the regular trading session (Sat-Wed)
