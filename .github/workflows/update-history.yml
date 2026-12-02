@@ -4,6 +4,7 @@ on:
   push:
     paths:
       - '.github/workflows/update-history.yml'
+      - 'scripts/fetch_history.py'
   workflow_dispatch:
   schedule:
     # 15:30 Tehran time, after the regular trading session (Sat-Wed)
