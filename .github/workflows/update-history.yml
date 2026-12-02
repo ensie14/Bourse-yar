@@ -13,6 +13,10 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: bourse-history
+  cancel-in-progress: true
+
 jobs:
   history:
     runs-on: ubuntu-latest
@@ -39,4 +43,5 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add data/history.json
           git diff --cached --quiet || git commit -m "Update daily stock history"
+          git pull --rebase origin main
           git push
